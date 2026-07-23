@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI챔피언 블루 - 데이터 서비스</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: '맑은 고딕', sans-serif; background: #f5f7fa; color: #333; }
+
+        .header {
+            background: linear-gradient(135deg, #1a73e8, #0d47a1);
+            color: white; padding: 24px 30px;
+        }
+        .header h1 { font-size: 1.6rem; }
+        .header p { font-size: 0.9rem; opacity: 0.8; margin-top: 4px; }
+
+        .container { max-width: 800px; margin: 24px auto; padding: 0 20px; }
+
+        .card {
+            background: white; border-radius: 12px; padding: 24px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08); margin-bottom: 20px;
+        }
+        .card h2 { font-size: 1.1rem; margin-bottom: 16px; color: #1a73e8; }
+
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+        .stat-box {
+            background: #e8f0fe; border-radius: 10px; padding: 20px; text-align: center;
+        }
+        .stat-box .num { font-size: 2.2rem; font-weight: 700; color: #1a73e8; }
+        .stat-box .label { font-size: 0.85rem; color: #666; margin-top: 4px; }
+
+        .form-row { display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+        .form-row input {
+            flex: 1; min-width: 120px; padding: 10px 14px;
+            border: 1px solid #ddd; border-radius: 8px; font-size: 0.95rem;
+        }
+        .form-row input:focus { outline: none; border-color: #1a73e8; }
+
+        .btn {
+            padding: 10px 24px; border: none; border-radius: 8px;
+            font-size: 0.95rem; cursor: pointer; font-weight: 600;
+        }
+        .btn-primary { background: #1a73e8; color: white; }
+        .btn-danger { background: #e53935; color: white; font-size: 0.8rem; padding: 6px 14px; }
+        .btn:hover { opacity: 0.85; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+        th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #eee; }
+        th { background: #f8f9fa; font-weight: 600; font-size: 0.9rem; }
+        td { font-size: 0.9rem; }
+        tr:hover { background: #f5f8ff; }
+
+        .empty { text-align: center; padding: 40px; color: #999; }
+        .badge { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 0.75rem; font-weight: 600; }
+        .badge-blue { background: #e8f0fe; color: #1a73e8; }
+        .badge-green { background: #e6f4ea; color: #1e8e3e; }
+        .badge-orange { background: #fef3e0; color: #e65100; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>AI챔피언 블루 - 데이터 관리 서비스</h1>
+        <p>Supabase 연동 풀스택 웹 애플리케이션 | Vercel 배포</p>
+    </div>
+
+    <div class="container">
+        <div class="card">
+            <h2>통계 현황</h2>
+            <div class="stats-grid">
+                <div class="stat-box">
+                    <div class="num" id="totalCount">0</div>
+                    <div class="label">전체 건수</div>
+                </div>
+                <div class="stat-box">
+                    <div class="num" id="catCount">0</div>
+                    <div class="label">분류 수</div>
+                </div>
+                <div class="stat-box">
+                    <div class="num" id="todayCount">0</div>
+                    <div class="label">오늘 등록</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>데이터 입력</h2>
+            <div class="form-row">
+                <input type="text" id="inputName" placeholder="항목명">
+                <input type="text" id="inputValue" placeholder="값">
+                <input type="text" id="inputCategory" placeholder="분류">
+            </div>
+            <button class="btn btn-primary" onclick="createItem()">등록</button>
+        </div>
+
+        <div class="card">
+            <h2>데이터 목록</h2>
+            <table>
+                <thead>
+                    <tr><th>ID</th><th>항목명</th><th>값</th><th>분류</th><th>등록일</th><th>관리</th></tr>
+                </thead>
+                <tbody id="dataBody">
+                    <tr><td colspan="6" class="empty">데이터가 없습니다</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // Supabase 설정 (시험 때 본인 프로젝트로 변경)
+        const SUPABASE_URL = 'https://dhpnypmebpfcwaltfigm.supabase.co';
+        const SUPABASE_KEY = 'sb_publishable_Rg0ZyODtntxoAYWYsZ3mWQ_mDlWKikK';
+        const TABLE = 'items';
+
+        // Supabase REST API 호출 함수
+        async function supaFetch(path, options = {}) {
+            const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+                ...options,
+                headers: {
+                    'apikey': SUPABASE_KEY,
+                    'Authorization': `Bearer ${SUPABASE_KEY}`,
+                    'Content-Type': 'application/json',
+                    'Prefer': options.method === 'POST' ? 'return=representation' : undefined,
+                    ...options.headers,
+                }
+            });
+            return res.json();
+        }
+
+        // 데이터 조회
+        async function loadItems() {
+            const data = await supaFetch(`${TABLE}?select=*&order=id.desc`);
+            renderTable(data);
+            updateStats(data);
+        }
+
+        // 통계 업데이트
+        function updateStats(data) {
+            document.getElementById('totalCount').textContent = data.length;
+            const cats = new Set(data.map(d => d.category).filter(Boolean));
+            document.getElementById('catCount').textContent = cats.size;
+            const today = new Date().toISOString().slice(0, 10);
+            const todayItems = data.filter(d => d.created_at && d.created_at.slice(0, 10) === today);
+            document.getElementById('todayCount').textContent = todayItems.length;
+        }
+
+        // 테이블 렌더링
+        function renderTable(data) {
+            const tbody = document.getElementById('dataBody');
+            if (!data || data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="empty">등록된 데이터가 없습니다</td></tr>';
+                return;
+            }
+            const badgeClass = {'세무':'badge-blue','민원':'badge-green','복지':'badge-orange'};
+            tbody.innerHTML = data.map(item => {
+                const date = item.created_at ? new Date(item.created_at).toLocaleDateString('ko-KR') : '-';
+                const bc = badgeClass[item.category] || 'badge-blue';
+                const cat = item.category ? `<span class="badge ${bc}">${item.category}</span>` : '-';
+                return `<tr>
+                    <td>${item.id}</td>
+                    <td>${item.name || '-'}</td>
+                    <td>${item.value || '-'}</td>
+                    <td>${cat}</td>
+                    <td>${date}</td>
+                    <td><button class="btn btn-danger" onclick="deleteItem(${item.id})">삭제</button></td>
+                </tr>`;
+            }).join('');
+        }
+
+        // 데이터 생성
+        async function createItem() {
+            const name = document.getElementById('inputName').value.trim();
+            const value = document.getElementById('inputValue').value.trim();
+            const category = document.getElementById('inputCategory').value.trim();
+            if (!name) { alert('항목명을 입력하세요'); return; }
+
+            await supaFetch(TABLE, {
+                method: 'POST',
+                body: JSON.stringify({ name, value, category })
+            });
+            document.getElementById('inputName').value = '';
+            document.getElementById('inputValue').value = '';
+            document.getElementById('inputCategory').value = '';
+            loadItems();
+        }
+
+        // 데이터 삭제
+        async function deleteItem(id) {
+            if (!confirm('삭제하시겠습니까?')) return;
+            await supaFetch(`${TABLE}?id=eq.${id}`, { method: 'DELETE' });
+            loadItems();
+        }
+
+        loadItems();
+    </script>
+</body>
+</html>
